@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin";
 import { serviceDb } from "@/lib/db/client";
+import { withLock } from "@/lib/db/lock";
 import type { Market } from "@/lib/db/types";
 import { applyOverride } from "@/lib/resolution/evaluate";
 import { buildEvidence, freezeEvidence, resolveOne } from "@/lib/resolution/resolve";
 import { onChainWinner } from "@/lib/solana/resolver";
+import { RESOLVER_LOCK, RESOLVER_LOCK_STALE_MS } from "@/worker/resolveMarkets";
 
 const bodySchema = z.object({
   outcome: z.enum(["YES", "NO"]),
@@ -47,10 +49,22 @@ export async function POST(req: Request, ctx: RouteContext<"/api/markets/[id]/re
   }
 
   try {
-    const evidence = applyOverride(await buildEvidence(db, market), parsed.data.outcome, parsed.data.reason, new Date().toISOString());
-    const frozen = await freezeEvidence(db, market.id, evidence);
-    const done = await resolveOne(db, frozen);
-    return Response.json({ market: done });
+    // Same lock as the worker's resolution pass, so a tick can't resolve this market at the same moment.
+    const run = await withLock(db, RESOLVER_LOCK, "admin-override", RESOLVER_LOCK_STALE_MS, async () => {
+      // Re-read under the lock: a tick may have resolved it since the checks above.
+      const fresh = (await db.from("markets").select("*").eq("id", id).single()).data as Market | null;
+      if (!fresh || fresh.resolve_tx || fresh.status === "resolved_yes" || fresh.status === "resolved_no") return null;
+      const evidence = applyOverride(await buildEvidence(db, fresh), parsed.data.outcome, parsed.data.reason, new Date().toISOString());
+      const frozen = await freezeEvidence(db, fresh.id, evidence);
+      return resolveOne(db, frozen);
+    });
+    if (!run.acquired) {
+      return Response.json({ error: "The worker is resolving markets right now. Try again in a minute." }, { status: 409 });
+    }
+    if (!run.value) {
+      return Response.json({ error: "The worker resolved this market a moment ago. Reload to see the outcome." }, { status: 409 });
+    }
+    return Response.json({ market: run.value });
   } catch (err) {
     // Evidence stays frozen with the override; the worker retries the remaining steps.
     return Response.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });

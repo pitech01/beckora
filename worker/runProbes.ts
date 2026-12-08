@@ -2,8 +2,8 @@ import { must, serviceDb } from "@/lib/db/client";
 import type { Service } from "@/lib/db/types";
 import { probe } from "@/lib/monitoring/probe";
 
-/** Probes every service once in parallel and inserts one `checks` row per service. */
-export async function runProbes(region: string): Promise<void> {
+/** Probes every service once in parallel (10 s timeout each) and inserts one `checks` row per service. Returns rows written. */
+export async function runProbes(region: string): Promise<number> {
   const db = serviceDb();
   const services = must(await db.from("services").select("*").order("id"), "load services") as Service[];
 
@@ -16,4 +16,5 @@ export async function runProbes(region: string): Promise<void> {
     .map((r, i) => `${services[i].slug}:${r.ok ? "up" : "DOWN"}${r.latency_ms !== null ? `(${r.latency_ms}ms)` : ""}`)
     .join(" ");
   console.log(`[probes ${region}] ${summary}`);
+  return rows.length;
 }

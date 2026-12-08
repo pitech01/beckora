@@ -7,11 +7,14 @@ export function RuleBox({
   provider,
   windowStart,
   windowEnd,
+  appliedMinRegions,
 }: {
   rule: OutageRule;
   provider: string;
   windowStart: string;
   windowEnd: string;
+  /** Probe locations currently required, when lower than the rule's (production with one active location). */
+  appliedMinRegions?: number;
 }) {
   const conditions: React.ReactNode[] = [];
   if (rule.statusPage) {
@@ -46,6 +49,14 @@ export function RuleBox({
         ))}
         . Otherwise resolves <strong className="text-no">NO</strong> at {formatUtc(windowEnd)}.
       </p>
+      {rule.probes && appliedMinRegions !== undefined && appliedMinRegions < rule.probes.minRegions && (
+        <p className="mt-3 text-sm text-degraded">
+          Fewer than two probe locations are reporting right now, so the probe condition currently needs{" "}
+          {appliedMinRegions} location.
+          If a second location reports in the 10 minutes before resolution, the full {rule.probes.minRegions} apply. The
+          evidence records which threshold was used.
+        </p>
+      )}
       <p className="mt-3 text-xs text-muted-foreground">
         A failed check is no answer, a timeout after 10 s, or an HTTP 5xx. Replies such as 401, 403 or 429 count as up:
         the service answered.

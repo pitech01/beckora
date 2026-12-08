@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { WorkerHeartbeat } from "@/lib/db/heartbeat";
 import type { Market } from "@/lib/db/types";
 import { formatUtc } from "@/lib/markets";
 import { cn } from "@/lib/utils";
@@ -36,11 +37,13 @@ export function AdminConsole({
   regions,
   demoUp,
   pending,
+  heartbeat,
 }: {
   services: AdminService[];
   regions: RegionBeat[];
   demoUp: boolean;
   pending: PendingMarket[];
+  heartbeat: WorkerHeartbeat | null;
 }) {
   const secret = useAdminSecret();
   const now = useNow();
@@ -59,11 +62,12 @@ export function AdminConsole({
         </Button>
       </div>
 
-      <Section id="heartbeat" title="Worker heartbeat" hint="Last check written by each probe location. Refreshes every 30 seconds.">
+      <Section id="heartbeat" title="Worker heartbeat" hint="The last tick, then the last check written by each probe location. Refreshes every 30 seconds.">
+        <LastTick beat={heartbeat} now={now} />
         {regions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No worker has written a check in the last 24 hours. Start one with npm run worker.</p>
+          <p className="mt-3 text-sm text-muted-foreground">No probe location has written a check in the last 24 hours.</p>
         ) : (
-          <ul className="well divide-y divide-border overflow-hidden">
+          <ul className="mt-3 well divide-y divide-border overflow-hidden">
             {regions.map((r) => {
               const age = now - Date.parse(r.lastCheckAt);
               const stale = age > STALE_MS;
@@ -122,6 +126,43 @@ function Section({ id, title, hint, children }: { id: string; title: string; hin
       {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
       <div className="mt-4">{children}</div>
     </section>
+  );
+}
+
+/** The heartbeat written by every cron or worker tick. */
+function LastTick({ beat, now }: { beat: WorkerHeartbeat | null; now: number }) {
+  if (!beat) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        No tick has run yet. In production the Supabase cron calls /api/cron/tick every minute; locally, run npm run worker.
+      </p>
+    );
+  }
+  const age = now - Date.parse(beat.at);
+  const stale = age > STALE_MS;
+  return (
+    <div className="well px-4 py-3 text-sm">
+      <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="flex items-center gap-2 font-medium">
+          <span aria-hidden className={cn("size-2 rounded-full", stale ? "bg-down" : "bg-up")} />
+          Last tick{stale ? " (stale)" : ""}
+        </span>
+        <span className={cn("tabular font-mono", stale ? "text-down" : "text-muted-foreground")}>{ago(age)}</span>
+      </p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {beat.source === "cron" ? "Cron" : "Worker"} · {beat.region} · took {(beat.durationMs / 1000).toFixed(1)} s · {beat.checksWritten} checks ·{" "}
+        {beat.incidentsUpdated === null ? "status pages not due" : `${beat.incidentsUpdated} incidents updated`} · {beat.marketsResolved} resolved
+        {beat.marketsFailed > 0 && ` · ${beat.marketsFailed} failed`}
+        {beat.resolutionSkipped && " · resolution skipped (another tick held the lock)"}
+      </p>
+      {beat.errors.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-xs break-words text-down">
+          {beat.errors.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

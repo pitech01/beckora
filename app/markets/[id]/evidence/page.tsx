@@ -126,6 +126,13 @@ function Resolved({
               </table>
             </div>
           )}
+          {evidence.probes.fallback && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              The rule asks for {evidence.probes.fallback.ruleMinRegions} probe locations. Only{" "}
+              {evidence.probes.fallback.activeRegions} location{evidence.probes.fallback.activeRegions === 1 ? " was" : "s were"} active
+              when this market resolved, so {evidence.probes.required?.minRegions} was applied.
+            </p>
+          )}
           {evidence.probes.regions.some((r) => r.coverage < 0.8) && (
             <p className="mt-2 text-sm text-degraded">
               Some locations recorded fewer than 80% of the expected one-per-minute checks. The rule only counts checks that

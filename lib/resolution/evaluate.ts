@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Check, Impact, Incident } from "@/lib/db/types";
+import { effectiveMinRegions } from "@/lib/monitoring/regions";
 import type { OutageRule } from "./rules";
 
 /**
@@ -35,7 +36,14 @@ export interface Evidence {
   outcome: "YES" | "NO";
   /** One plain-English line per condition that was met (empty for NO). */
   reasons: string[];
-  probes: { required: OutageRule["probes"] | null; regions: RegionResult[]; trippedRegions: number } | null;
+  probes: {
+    /** The probe condition actually applied (minRegions may be lowered by `fallback`). */
+    required: OutageRule["probes"] | null;
+    regions: RegionResult[];
+    trippedRegions: number;
+    /** Present when production applied minRegions 1 because fewer than 2 locations were active. */
+    fallback?: { ruleMinRegions: number; activeRegions: number };
+  } | null;
   statusPage: { minImpact: Impact; qualifying: EvidenceIncident[] } | null;
   checks: EvidenceCheck[];
   incidents: EvidenceIncident[];
@@ -62,9 +70,11 @@ export interface EvaluateInput {
   market: { id: string; market_pda: string | null; question: string; window_start: string; window_end: string; rule: OutageRule };
   checks: EvidenceCheck[];
   incidents: EvidenceIncident[];
+  /** Probe locations active at resolution time, when the single-location fallback is enabled (production). */
+  singleRegionFallback?: { activeRegions: number };
 }
 
-export function evaluateMarket({ market, checks, incidents }: EvaluateInput): Evidence {
+export function evaluateMarket({ market, checks, incidents, singleRegionFallback }: EvaluateInput): Evidence {
   const start = Date.parse(market.window_start);
   const end = Date.parse(market.window_end);
   const rule = market.rule;
@@ -81,7 +91,10 @@ export function evaluateMarket({ market, checks, incidents }: EvaluateInput): Ev
 
   let probes: Evidence["probes"] = null;
   if (rule.probes) {
-    const { consecutiveFailures, minRegions } = rule.probes;
+    const { consecutiveFailures } = rule.probes;
+    const minRegions = effectiveMinRegions(rule.probes.minRegions, singleRegionFallback?.activeRegions ?? 0, !!singleRegionFallback);
+    const fallback =
+      minRegions < rule.probes.minRegions ? { ruleMinRegions: rule.probes.minRegions, activeRegions: singleRegionFallback!.activeRegions } : undefined;
     const expected = Math.max(1, Math.floor((end - start) / EXPECTED_INTERVAL_MS));
     const regions = [...new Set(inWindow.map((c) => c.region))].sort().map((region): RegionResult => {
       const own = inWindow.filter((c) => c.region === region);
@@ -103,7 +116,7 @@ export function evaluateMarket({ market, checks, incidents }: EvaluateInput): Ev
       };
     });
     const tripped = regions.filter((r) => r.trippedAt);
-    probes = { required: rule.probes, regions, trippedRegions: tripped.length };
+    probes = { required: { consecutiveFailures, minRegions }, regions, trippedRegions: tripped.length, fallback };
     if (tripped.length >= minRegions) {
       reasons.push(
         `${tripped.length} probe location${tripped.length === 1 ? "" : "s"} (${tripped.map((r) => r.region).join(", ")}) ` +

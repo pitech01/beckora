@@ -17,7 +17,8 @@
     "db:seed": "tsx --env-file=.env.local scripts/seed-services.ts",
     "market:demo": "tsx --env-file=.env.local scripts/create-demo-market.ts",
     "market:resolve": "tsx --env-file=.env.local scripts/resolve-markets.ts",
-    "market:year-end": "tsx --env-file=.env.local scripts/create-year-end-markets.ts"
+    "market:year-end": "tsx --env-file=.env.local scripts/create-year-end-markets.ts",
+    "demo:set-url": "tsx --env-file=.env.local scripts/set-demo-url.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "^1.2.2",

@@ -10,6 +10,11 @@ export interface ShareInput {
   url: string;
 }
 
+/** Public link to a market on the canonical app URL (NEXT_PUBLIC_APP_URL). */
+export function marketUrl(appUrl: string, marketId: string): string {
+  return `${appUrl.replace(/\/+$/, "")}/markets/${encodeURIComponent(marketId)}`;
+}
+
 /** "before 2027" for a window ending at a new year (on-chain end can be a second early), else "by Dec 8, 14:00 UTC". */
 export function deadlinePhrase(windowEnd: string): string {
   const end = new Date(Date.parse(windowEnd) + 60_000);

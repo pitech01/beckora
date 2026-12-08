@@ -37,7 +37,7 @@ export interface FetchedIncident {
 export async function fetchIncidents(baseUrl: string, component?: string | null, limit = 50): Promise<FetchedIncident[]> {
   const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/v2/incidents.json`, {
     cache: "no-store",
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(10_000), // keeps a cron tick well under its 60 s limit
     headers: { "User-Agent": "BeckoraMonitor/1.0", Accept: "application/json" },
   });
   if (!res.ok) throw new Error(`Statuspage ${baseUrl} returned HTTP ${res.status}`);

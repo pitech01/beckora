@@ -3,8 +3,10 @@ import { publicVars } from "@/lib/env";
 
 /** Throws unless the RPC URL is a devnet endpoint (the pm-AMM program also lives on mainnet). */
 export function assertDevnetRpc(url: string): void {
-  if (!url.toLowerCase().includes("devnet")) {
-    throw new Error(`Refusing non-devnet RPC URL. Beckora is devnet-only. Got: ${new URL(url).host}`);
+  // The hostname must say devnet: a query or path containing "devnet" doesn't count.
+  const host = new URL(url).hostname.toLowerCase();
+  if (!host.split(/[.-]/).includes("devnet")) {
+    throw new Error(`Refusing non-devnet RPC URL. Beckora is devnet-only. Got: ${host}`);
   }
 }
 

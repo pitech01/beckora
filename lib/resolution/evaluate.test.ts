@@ -52,6 +52,26 @@ describe("evaluateMarket: probes", () => {
     expect(two.probes?.trippedRegions).toBe(2);
   });
 
+  it("applies minRegions 1 under the single-location fallback and records it", () => {
+    const rule = { ...DEFAULT_RULE, statusPage: undefined, probes: { consecutiveFailures: 2, minRegions: 2 } };
+    const ev = evaluateMarket({ market: market(rule), checks: checks("udd", "vercel-iad1"), incidents: [], singleRegionFallback: { activeRegions: 1 } });
+    expect(ev.outcome).toBe("YES");
+    expect(ev.probes?.required).toEqual({ consecutiveFailures: 2, minRegions: 1 });
+    expect(ev.probes?.fallback).toEqual({ ruleMinRegions: 2, activeRegions: 1 });
+  });
+
+  it("keeps the rule's minRegions when two locations are active", () => {
+    const rule = { ...DEFAULT_RULE, statusPage: undefined, probes: { consecutiveFailures: 2, minRegions: 2 } };
+    const ev = evaluateMarket({ market: market(rule), checks: checks("udd", "a"), incidents: [], singleRegionFallback: { activeRegions: 2 } });
+    expect(ev.outcome).toBe("NO");
+    expect(ev.probes?.fallback).toBeUndefined();
+  });
+
+  it("leaves the evidence hash unchanged when no fallback is applied", () => {
+    const input = { market: market(), checks: checks("uudddu"), incidents: [] };
+    expect(evidenceHash(evaluateMarket({ ...input, singleRegionFallback: { activeRegions: 3 } }))).toBe(evidenceHash(evaluateMarket(input)));
+  });
+
   it("reports coverage against one check per minute", () => {
     const ev = evaluateMarket({ market: market(), checks: checks("uuuuu"), incidents: [] });
     expect(ev.probes?.regions[0].coverage).toBeCloseTo(5 / 30, 4);

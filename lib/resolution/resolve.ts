@@ -7,6 +7,8 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { must } from "@/lib/db/client";
+import { activeProbeRegions } from "@/lib/db/queries";
+import { singleRegionFallbackEnabled } from "@/lib/monitoring/regions";
 import type { Market } from "@/lib/db/types";
 import { evidenceMemo, writeMemo } from "@/lib/solana/memo";
 import { onChainWinner, resolveOnChain } from "@/lib/solana/resolver";
@@ -46,7 +48,11 @@ export async function buildEvidence(db: SupabaseClient, m: Market): Promise<Evid
       ) as EvidenceIncident[])
     : [];
 
-  return evaluateMarket({ market: m, checks, incidents });
+  // Production probes from one location: apply minRegions 1 unless a second location is active.
+  const singleRegionFallback =
+    m.rule.probes && singleRegionFallbackEnabled() ? { activeRegions: (await activeProbeRegions(db)).length } : undefined;
+
+  return evaluateMarket({ market: m, checks, incidents, singleRegionFallback });
 }
 
 /** Stores evidence as the frozen basis of the resolution (replacing any not yet anchored on-chain). */

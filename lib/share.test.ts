@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deadlinePhrase, shareLinks, shareMessage } from "./share";
+import { deadlinePhrase, marketUrl, shareLinks, shareMessage } from "./share";
 
 describe("share text", () => {
   it("says 'before 2027' for year-end markets, even when the on-chain end is a second early", () => {
@@ -25,5 +25,12 @@ describe("share text", () => {
     expect(l.x.startsWith("https://x.com/intent/post?text=50%25%20chance")).toBe(true);
     expect(l.telegram).toContain(`url=${encodeURIComponent("https://beckora.app/markets/x")}`);
     expect(decodeURIComponent(l.telegram)).not.toMatch(/👇 https/);
+  });
+});
+
+describe("marketUrl", () => {
+  it("builds the link on the configured app URL, with or without a trailing slash", () => {
+    expect(marketUrl("https://beckora.vercel.app", "abc")).toBe("https://beckora.vercel.app/markets/abc");
+    expect(marketUrl("https://beckora.vercel.app/", "abc")).toBe("https://beckora.vercel.app/markets/abc");
   });
 });

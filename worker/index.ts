@@ -1,14 +1,9 @@
 import { serverEnv } from "@/lib/env";
-import { pollStatusPages } from "./pollStatusPages";
-import { resolveMarkets } from "./resolveMarkets";
-import { runProbes } from "./runProbes";
-
-const STATUSPAGE_INTERVAL_MS = 5 * 60_000;
+import { runTick } from "./tick";
 
 const env = serverEnv(); // fail fast with a list of missing vars
 let running = false;
 let stopping = false;
-let lastStatusPoll = 0;
 
 async function tick(): Promise<void> {
   if (running) {
@@ -17,13 +12,13 @@ async function tick(): Promise<void> {
   }
   running = true;
   try {
-    const jobs: Promise<void>[] = [runProbes(env.WORKER_REGION), resolveMarkets()];
-    if (Date.now() - lastStatusPoll >= STATUSPAGE_INTERVAL_MS) {
-      lastStatusPoll = Date.now();
-      jobs.push(pollStatusPages());
-    }
-    const results = await Promise.allSettled(jobs);
-    for (const r of results) if (r.status === "rejected") console.error("[worker]", r.reason);
+    const beat = await runTick(env.WORKER_REGION, "worker");
+    console.log(
+      `[worker] tick ${beat.durationMs}ms checks=${beat.checksWritten} incidents=${beat.incidentsUpdated ?? "-"} ` +
+        `resolved=${beat.marketsResolved}${beat.errors.length ? ` errors=${beat.errors.length}` : ""}`,
+    );
+  } catch (err) {
+    console.error("[worker]", err);
   } finally {
     running = false;
   }

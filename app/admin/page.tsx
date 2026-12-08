@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AdminConsole } from "@/components/admin/AdminConsole";
-import { getDemoServiceUp, latestChecks, listMarkets, listServices } from "@/lib/db/queries";
+import { getDemoServiceUp, getWorkerHeartbeat, latestChecks, listMarkets, listServices } from "@/lib/db/queries";
 
 export const metadata: Metadata = { title: "Admin · Beckora", robots: { index: false } };
 
@@ -20,7 +20,13 @@ export default function AdminPage() {
 
 async function AdminData() {
   await connection();
-  const [services, latest, demoUp, markets] = await Promise.all([listServices(), latestChecks(), getDemoServiceUp(), listMarkets()]);
+  const [services, latest, demoUp, markets, heartbeat] = await Promise.all([
+    listServices(),
+    latestChecks(),
+    getDemoServiceUp(),
+    listMarkets(),
+    getWorkerHeartbeat(),
+  ]);
 
   const byRegion = new Map<string, string>();
   for (const c of latest) {
@@ -43,6 +49,7 @@ async function AdminData() {
       regions={[...byRegion].map(([region, lastCheckAt]) => ({ region, lastCheckAt })).sort((a, b) => a.region.localeCompare(b.region))}
       demoUp={demoUp}
       pending={pending}
+      heartbeat={heartbeat}
     />
   );
 }

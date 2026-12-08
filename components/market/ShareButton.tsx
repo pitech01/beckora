@@ -2,30 +2,34 @@
 
 import { Menu } from "@base-ui/react/menu";
 import { Check, Link2, MessageCircle, Send, Share2 } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { buttonVariants } from "@/components/ui/button";
+import { publicVars } from "@/lib/env";
 import type { MarketPhase } from "@/lib/markets";
-import { shareLinks } from "@/lib/share";
+import { marketUrl, shareLinks } from "@/lib/share";
 import { cn } from "@/lib/utils";
 import { useMarketStates } from "./useMarketStates";
-
-const noop = () => () => {};
-/** This page's address without query or hash; empty during server render. */
-function usePageUrl(): string {
-  return useSyncExternalStore(
-    noop,
-    () => `${window.location.origin}${window.location.pathname}`,
-    () => "",
-  );
-}
 
 const itemClass =
   "flex cursor-default items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm outline-none select-none data-[highlighted]:bg-secondary data-[highlighted]:text-foreground";
 
 /** Share menu for a market: copy link, WhatsApp, X, Telegram, with the live odds in the message. */
-export function ShareButton({ marketPda, service, phase, windowEnd }: { marketPda: string | null; service: string; phase: MarketPhase; windowEnd: string }) {
-  const url = usePageUrl();
+export function ShareButton({
+  marketId,
+  marketPda,
+  service,
+  phase,
+  windowEnd,
+}: {
+  marketId: string;
+  marketPda: string | null;
+  service: string;
+  phase: MarketPhase;
+  windowEnd: string;
+}) {
+  // Always the canonical NEXT_PUBLIC_APP_URL, not whatever host served this page.
+  const url = marketUrl(publicVars("NEXT_PUBLIC_APP_URL").NEXT_PUBLIC_APP_URL, marketId);
   const markets = useMarketStates(marketPda ? [marketPda] : []);
   const yes = marketPda ? (markets.data?.get(marketPda)?.state.price ?? null) : null;
   const links = shareLinks({ service, phase, yes, windowEnd, url });

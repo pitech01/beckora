@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { bucketChecks, liveStatus, toCells, uptimePct, type BucketRow, type Cell, type LiveStatus } from "@/lib/monitoring/health";
+import { ACTIVE_REGION_WINDOW_MS, distinctRegions } from "@/lib/monitoring/regions";
 import { anonDb, must } from "./client";
+import { HEARTBEAT_KEY, type WorkerHeartbeat } from "./heartbeat";
 import type { OpeningBasis } from "@/lib/opening";
 import type { Check, Incident, Market, Service } from "./types";
 
@@ -39,6 +41,23 @@ async function bucketRows(
     p_by_region: opts.byRegion ?? false,
   });
   return must(res, "service_buckets") as BucketRow[];
+}
+
+/** Probe locations that wrote a check in the last 10 minutes, sorted. */
+export async function activeProbeRegions(db: SupabaseClient = anonDb()): Promise<string[]> {
+  const since = new Date(Date.now() - ACTIVE_REGION_WINDOW_MS).toISOString();
+  const rows = must(
+    await db.from("checks").select("region").gte("checked_at", since).order("checked_at", { ascending: false }).limit(2000),
+    "active probe regions",
+  ) as { region: string }[];
+  return distinctRegions(rows);
+}
+
+/** The last cron/worker tick summary (written by worker/tick.ts), or null if none yet. */
+export async function getWorkerHeartbeat(db: SupabaseClient = anonDb()): Promise<WorkerHeartbeat | null> {
+  const res = await db.from("app_state").select("value").eq("key", HEARTBEAT_KEY).maybeSingle();
+  if (res.error) throw new Error(`read heartbeat: ${res.error.message}`);
+  return (res.data?.value as WorkerHeartbeat | undefined) ?? null;
 }
 
 export async function latestChecks(db: SupabaseClient = anonDb()): Promise<Check[]> {

@@ -21,6 +21,8 @@ const serverSchema = publicSchema.extend({
   WORKER_REGION: z.string().min(1).default("lagos-local"),
   WORKER_INTERVAL_MS: z.coerce.number().int().min(5_000).default(60_000),
   PMAMM_FAUCET_URL: z.string().url(),
+  /** Required header value for POST /api/cron/tick. Optional locally; without it the route refuses every call. */
+  CRON_SECRET: z.string().min(16).optional(),
 });
 
 export type PublicEnv = z.infer<typeof publicSchema>;

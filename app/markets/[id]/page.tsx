@@ -16,7 +16,8 @@ import { TradeTicket } from "@/components/market/TradeTicket";
 import { LatencyChart } from "@/components/service/LatencyChart";
 import { UptimeBar } from "@/components/service/UptimeBar";
 import { PayoutPanel } from "@/components/market/PayoutPanel";
-import { getMarket, getMarketOpening, incidentsInWindow, windowSeries } from "@/lib/db/queries";
+import { activeProbeRegions, getMarket, getMarketOpening, incidentsInWindow, windowSeries } from "@/lib/db/queries";
+import { effectiveMinRegions, singleRegionFallbackEnabled } from "@/lib/monitoring/regions";
 import { openingLabel } from "@/lib/opening";
 import { deadlinePhrase } from "@/lib/share";
 import { formatUtc, marketPhase, windowFrame } from "@/lib/markets";
@@ -59,12 +60,18 @@ async function MarketView({ params }: Pick<PageProps<"/markets/[id]">, "params">
   const resolved = phase === "resolved_yes" || phase === "resolved_no";
   const { started, hours, buckets } = windowFrame(market);
 
-  const [series, incidents, opening] = await Promise.all([
+  const [series, incidents, opening, activeRegions] = await Promise.all([
     started ? windowSeries(market.service_id, market.window_start, market.window_end, buckets) : Promise.resolve([]),
     incidentsInWindow(market.service_id, market.window_start, market.window_end),
     getMarketOpening(market.id),
+    activeProbeRegions(),
   ]);
   const minImpact = market.rule.statusPage?.minImpact;
+  // Until resolved, show the probe threshold that would apply right now (production: 1 while only one location reports).
+  const appliedMinRegions =
+    market.rule.probes && !resolved
+      ? effectiveMinRegions(market.rule.probes.minRegions, activeRegions.length, singleRegionFallbackEnabled())
+      : undefined;
 
   return (
     <>
@@ -77,7 +84,7 @@ async function MarketView({ params }: Pick<PageProps<"/markets/[id]">, "params">
           </Link>
           <PhaseBadge phase={phase} />
           <div className="ml-auto">
-            <ShareButton marketPda={market.market_pda} service={market.service.name} phase={phase} windowEnd={market.window_end} />
+            <ShareButton marketId={market.id} marketPda={market.market_pda} service={market.service.name} phase={phase} windowEnd={market.window_end} />
           </div>
         </div>
         <h1 className="mt-4 max-w-3xl font-display text-2xl leading-tight font-semibold tracking-tight text-balance md:text-[2.15rem]">
@@ -112,6 +119,11 @@ async function MarketView({ params }: Pick<PageProps<"/markets/[id]">, "params">
             <h2 id="uptime-heading" className="text-lg font-medium">
               {market.service.name} during the window
             </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {activeRegions.length === 0
+                ? "No probe location has reported in the last 10 minutes."
+                : `${activeRegions.length} probe location${activeRegions.length === 1 ? "" : "s"} active in the last 10 minutes: ${activeRegions.join(", ")}.`}
+            </p>
             {!started ? (
               <p className="mt-2 text-sm text-muted-foreground">The window has not started yet.</p>
             ) : series.length === 0 ? (
@@ -141,6 +153,7 @@ async function MarketView({ params }: Pick<PageProps<"/markets/[id]">, "params">
             provider={market.service.name}
             windowStart={market.window_start}
             windowEnd={market.window_end}
+            appliedMinRegions={appliedMinRegions}
           />
 
           <section aria-labelledby="incidents-heading">
